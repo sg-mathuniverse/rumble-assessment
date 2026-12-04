@@ -74,14 +74,14 @@ function doGet() {
  */
 function getFrontendHtml_() {
   const cache = CacheService.getScriptCache();
-  const cacheKey = 'rumble_frontend_html_v51';
+  const cacheKey = 'rumble_frontend_html_v52';
   const cached = cache.get(cacheKey);
 
   if (cached) {
     return cached;
   }
 
-  const url = 'https://raw.githubusercontent.com/sg-mathuniverse/rumble-assessment/30f549e15f63cd3fb4041d76600c78ce7ae22768/index.html';
+  const url = 'https://raw.githubusercontent.com/sg-mathuniverse/rumble-assessment/c281dbb24442610b9c29b7c736e2ff5b45d13da4/index.html';
   const response = UrlFetchApp.fetch(url, {
     muteHttpExceptions: true,
     followRedirects: true
@@ -2245,11 +2245,102 @@ function requestSoloAiAssessment_(payload) {
       ? Math.round((quantitativeQuestions.reduce(function (sum, item) { return sum + item.percentage; }, 0) / quantitativeQuestions.length) * 100) / 100
       : null
   };
+  // Keterangan rekap menggunakan skor guru per soal; nama murid tidak dikirim ke AI.
+  let objectiveSnapshotForCommentary = null;
+  questions.some(function (question) {
+    const meta = parseJson_(question.answerJson, {}) || {};
+    const snapshot = meta.__soloTaxMeta && meta.__soloTaxMeta.learningObjectiveSnapshot;
+    if (snapshot && typeof snapshot === 'object') { objectiveSnapshotForCommentary = snapshot; return true; }
+    return false;
+  });
+  function compareSoloIndicatorCodes_(left, right) {
+    const a = String(left || '').match(/\d+/g) || [], b = String(right || '').match(/\d+/g) || [];
+    for (let i = 0; i < Math.max(a.length, b.length); i++) {
+      const av = i < a.length ? Number(a[i]) : -1, bv = i < b.length ? Number(b[i]) : -1;
+      if (av !== bv) return av - bv;
+    }
+    return String(left || '').localeCompare(String(right || ''), 'id', { numeric: true, sensitivity: 'base' });
+  }
+  const commentaryByIndicator = {};
+  let commentaryScoresComplete = String(attempt.status || '').toLowerCase() === 'graded';
+  questions.forEach(function (question) {
+    const questionId = String(question.questionId || ''), maximum = Number(question.points);
+    const rawScore = teacherQuestionScores[questionId];
+    if (!Object.prototype.hasOwnProperty.call(teacherQuestionScores, questionId) ||
+        rawScore === null || rawScore === undefined || rawScore === '' ||
+        !isFinite(Number(rawScore)) || !isFinite(maximum) || maximum < 0) {
+      commentaryScoresComplete = false; return;
+    }
+    const meta = parseJson_(question.answerJson, {}) || {};
+    const indicators = enrichSoloLearningIndicators_(meta.__soloTaxMeta || {}, learningIndicatorById);
+    const candidate = {
+      questionId: questionId, questionOrder: Number(question.order),
+      teacherScore: Number(rawScore), maximumScore: maximum,
+      questionText: [String(question.text || ''), String(question.passageText || ''),
+        parseJson_(question.subquestionsJson, []).map(function (item) { return String(item || ''); }).join(' ')
+      ].filter(Boolean).join(' ').slice(0, 3000)
+    };
+    indicators.forEach(function (indicator) {
+      const id = String(indicator.indicatorId || ''); if (!id) return;
+      if (!commentaryByIndicator[id]) commentaryByIndicator[id] = {
+        indicatorCode: String(indicator.indicatorCode || ''), description: String(indicator.description || ''), questions: []
+      };
+      commentaryByIndicator[id].questions.push(candidate);
+    });
+  });
+  function selectCommentaryQuestion_(indicator, mode) {
+    return indicator.questions.slice().sort(function (a, b) {
+      const delta = mode === 'max' ? b.teacherScore - a.teacherScore : a.teacherScore - b.teacherScore;
+      return delta || a.questionOrder - b.questionOrder;
+    })[0] || null;
+  }
+  const commentaryIndicatorRows = Object.keys(commentaryByIndicator).map(function (id) {
+    const item = commentaryByIndicator[id];
+    return { indicatorCode: item.indicatorCode, description: item.description,
+      strongestQuestion: selectCommentaryQuestion_(item, 'max'),
+      weakestQuestion: selectCommentaryQuestion_(item, 'min') };
+  }).filter(function (item) { return item.strongestQuestion && item.weakestQuestion; });
+  function chooseCommentaryIndicator_(items, mode) {
+    return items.slice().sort(function (a, b) {
+      const av = mode === 'max' ? a.strongestQuestion.teacherScore : a.weakestQuestion.teacherScore;
+      const bv = mode === 'max' ? b.strongestQuestion.teacherScore : b.weakestQuestion.teacherScore;
+      const delta = mode === 'max' ? bv - av : av - bv;
+      return delta || compareSoloIndicatorCodes_(b.indicatorCode, a.indicatorCode);
+    })[0] || null;
+  }
+  const strongestCommentaryIndicator = chooseCommentaryIndicator_(commentaryIndicatorRows, 'max');
+  const weakestCommentaryIndicator = chooseCommentaryIndicator_(commentaryIndicatorRows, 'min');
+  const finalScorePercentForCommentary = Number(attempt.maxScore) > 0
+    ? Math.round(Number(attempt.score) / Number(attempt.maxScore) * 100) : null;
+  const gradebookCommentaryContext = commentaryScoresComplete && strongestCommentaryIndicator && weakestCommentaryIndicator
+    ? {
+        tpCode: String(objectiveSnapshotForCommentary && objectiveSnapshotForCommentary.tpCode || ''),
+        studentNameToken: '[NAMA_MURID]',
+        finalScore: finalScorePercentForCommentary,
+        finalScoreLabel: finalScorePercentForCommentary === null ? '' : finalScorePercentForCommentary + '%',
+        strength: {
+          indicatorCode: strongestCommentaryIndicator.indicatorCode, description: strongestCommentaryIndicator.description,
+          teacherScore: strongestCommentaryIndicator.strongestQuestion.teacherScore,
+          questionOrder: strongestCommentaryIndicator.strongestQuestion.questionOrder,
+          questionText: strongestCommentaryIndicator.strongestQuestion.questionText
+        },
+        development: {
+          indicatorCode: weakestCommentaryIndicator.indicatorCode, description: weakestCommentaryIndicator.description,
+          teacherScore: weakestCommentaryIndicator.weakestQuestion.teacherScore,
+          questionOrder: weakestCommentaryIndicator.weakestQuestion.questionOrder,
+          questionText: weakestCommentaryIndicator.weakestQuestion.questionText
+        },
+        selectionRule: 'Per indikator pilih skor terbesar dan terkecil dari soal terkait; bandingkan hasil antarindikator. Jika seri, pilih kode indikator dengan urutan angka terbesar.'
+      }
+    : null;
   let aiResults = [], dominantRecommendation = null, usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 }, model = '';
   if (questionInputs.length || quantitativeQuestions.length) {
     const systemPrompt = prompt.content + '\\n\\nATURAN WAJIB OUTPUT: Kembalikan JSON valid saja tanpa markdown. Ikuti NAMA KEY secara persis dan jangan mengganti nama, menghilangkan, atau memindahkan field wajib. Objek dominantLevel WAJIB memiliki key level, evidenceSummary, keterangan, recommendationBasis, dan questionEvidence. Jangan mengembalikan dominantLevel sebagai objek kosong. Jika bukti kualitatif maupun kuantitatif benar-benar tidak memadai, gunakan dominantLevel:null. Contoh struktur lengkap:  {"questions":[{"questionId":"...","recommendedScore":1,"evidenceSufficient":true,"reason":"...","evidence":["bukti jawaban"],"indicatorAnalysis":[{"indicatorId":"...","status":"mastered|developing|needs_improvement|insufficient_evidence","recommendedPercentage":80,"evidence":"alasan berbasis jawaban"}]}],"dominantLevel":{"level":"PRESTRUCTURAL|UNISTRUKTURAL|MULTISTRUKTURAL|RELATIONAL|EXTENDED_ABSTRACT","evidenceSummary":"ringkasan bukti kualitatif lintas jawaban","keterangan":"narasi singkat yang menghubungkan level SOLO dengan ketercapaian indikator TP","questionEvidence":[{"questionId":"...","evidence":"bukti spesifik dari jawaban"}]}}. Nilai rekomendasi per soal harus 1 sampai nilai maksimal jika jawaban teks ada dan bukti cukup; jika tidak cukup, recommendedScore null dan evidenceSufficient false. Jangan memberi skor 0 untuk jawaban teks. Cocokkan makna dan penalaran dengan panduan jawaban guru serta rubrik; terima cara penyelesaian setara, jangan hanya mencocokkan kata. teacherScore adalah skor sementara dari guru: bandingkan secara independen, jangan otomatis menyalinnya dan jelaskan alasan jika berbeda. Analisis setiap indikator dengan menjadikan description/deskripsi dari Admin sebagai definisi kemampuan yang sedang dinilai, bukan sekadar metadata. Tafsirkan deskripsi menjadi perilaku atau kompetensi yang dapat diamati, lalu cocokkan bukti jawaban pada indikator tersebut secara spesifik; jangan mengasumsikan kemampuan yang tidak tercantum dalam deskripsi. Jangan mengubah, memperluas, atau mengganti rumusan resmi indikator dari Admin. Jika satu soal terkait beberapa indikator, nilai setiap indikator secara terpisah berdasarkan bagian bukti yang relevan dan jangan otomatis memberi kesimpulan atau persentase yang sama hanya karena berasal dari soal yang sama. Kode resmi indicatorCode boleh dipakai untuk menyebut indikator, sedangkan deskripsi menjadi acuan utama interpretasi. indicatorId adalah kunci teknis internal untuk pencocokan data, bukan kode yang boleh ditampilkan. Jangan pernah menyalin atau menyebut nilai indicatorId (misalnya IND-... yang merupakan ID internal) di evidenceSummary, keterangan, reason, evidence, atau narasi lain. Jika perlu menyebut indikator, gunakan hanya indicatorCode resmi dari Admin dan/atau deskripsinya. Untuk setiap indikator dengan bukti cukup, berikan recommendedPercentage 0-100 sebagai estimasi kualitatif berdasarkan bukti dan deskripsi indikator, bukan hasil perhitungan skor; jika bukti tidak cukup, gunakan null dan status insufficient_evidence. Persentase adalah rekomendasi untuk ditinjau guru. Foto tidak dikirim ke AI; foto wajib diperiksa manual. Rekomendasi level SOLO harus mempertimbangkan gabungan analisis kualitatif jawaban teks jika tersedia, rata-rata persentase skor guru per soal, dan rata-rata persentase ketercapaian tiap indikator dalam quantitativeSummary. Gunakan indicatorCode dan description pada setiap indikator di quantitativeSummary untuk memahami kompetensi yang diwakili oleh angka tersebut dan menyesuaikan interpretasi AI terhadap kemampuan yang dinilai. Pada jalur quantitative-only, deskripsi indikator membantu memberi konteks kompetensi, tetapi skor persentase tetap tidak membuktikan proses berpikir atau perilaku kognitif tertentu; nyatakan keterbatasan ini dan jangan menyimpulkan Relational atau Extended Abstract hanya dari nilai tinggi. Data angka boleh menjadi dasar rekomendasi, bukan diabaikan, tetapi jangan menyatakan angka saja membuktikan proses berpikir. Jika jawaban hanya foto atau tidak ada teks yang dapat dibaca AI, berikan rekomendasi level sementara dari pola rata-rata skor dan indikator bila data kuantitatif tersedia; jelaskan bahwa rekomendasi sementara berbasis skor guru dan indikator, bukan pembacaan foto atau bukti kualitatif. Jika data kualitatif dan kuantitatif sama-sama tersedia, pertimbangkan keduanya dan jelaskan bila tidak selaras. Isi recommendationBasis dengan \'qualitative_and_quantitative\' atau \'quantitative_only_provisional\'. questionEvidence harus memuat setiap soal teks yang dianalisis tepat satu kali; jika tidak ada jawaban teks, gunakan array kosong. Jika tidak ada bukti kualitatif maupun data skor guru yang memadai, dominantLevel harus null.';
+    if (gradebookCommentaryContext) {
+      systemPrompt += '\n\nATURAN KHUSUS KETERANGAN REKAP NILAI SOLO TAX: Gunakan gradebookCommentaryContext sebagai sumber pemilihan indikator, skor, dan soal. TP adalah Tujuan Pembelajaran; indikator merupakan kompetensi yang berbeda dari TP. Keterangan WAJIB maksimal 80 kata dan mengikuti pola: Pada TP [kode TP], [NAMA_MURID] memperoleh nilai [Nilai Akhir] dengan capaian [uraian capaian]. Pada indikator [kode/deskripsi indikator kekuatan], ia mampu [uraian kekuatan sesuai soal], khususnya [uraian spesifik permasalahan]. Namun, masih perlu mengembangkan kemampuan [kode/deskripsi indikator pengembangan], khususnya dalam [uraian spesifik sesuai soal pengembangan]. Gunakan questionText strength dan development masing-masing. Jika indikator kekuatan dan pengembangan sama, uraian tetap harus berbeda sesuai soal yang terpilih; jangan menyalin kalimat yang sama. Jangan menukar soal/indikator dan jangan mengarang kemampuan. Pertahankan token [NAMA_MURID] persis. Kembalikan satu paragraf Bahasa Indonesia maksimal 80 kata.';
+    }
     try {
-      const aiInput = 'Nilai data jawaban anonim berikut. Tidak ada identitas siswa. quantitativeSummary berisi rata-rata persentase dari skor guru yang sudah disimpan; gunakan sesuai aturan sistem. Data: ' + JSON.stringify({ questions: questionInputs, quantitativeSummary: quantitativeSummary });
+      const aiInput = 'Nilai data jawaban berikut. Nama murid tidak dikirim; gunakan token [NAMA_MURID] pada keterangan. quantitativeSummary berisi skor guru tersimpan. gradebookCommentaryContext berisi pemilihan indikator kekuatan dan pengembangan berdasarkan skor terbesar/terkecil per indikator. Data: ' + JSON.stringify({ questions: questionInputs, quantitativeSummary: quantitativeSummary, gradebookCommentaryContext: gradebookCommentaryContext });
       let response = tokenPortalChatCompletion_([
         { role: 'system', content: systemPrompt },
         { role: 'user', content: aiInput }
@@ -2402,6 +2493,7 @@ function requestSoloAiAssessment_(payload) {
           }
           const keterangan = String(dominant.keterangan || '').trim();
           if (!keterangan || keterangan.length > 3000) throw new Error('AI harus memberikan keterangan yang menghubungkan level SOLO dengan ketercapaian indikator TP.');
+          if (gradebookCommentaryContext && keterangan.split(/\s+/).filter(Boolean).length > 80) throw new Error('Keterangan rekap AI melebihi batas maksimal 80 kata. Minta analisis ulang agar lebih ringkas.');
           dominantRecommendation = {
             level: level,
             evidenceSummary: evidenceSummary,
