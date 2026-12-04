@@ -2291,7 +2291,7 @@ function requestSoloAiAssessment_(payload) {
   function selectCommentaryQuestion_(indicator, mode) {
     return indicator.questions.slice().sort(function (a, b) {
       const delta = mode === 'max' ? b.teacherScore - a.teacherScore : a.teacherScore - b.teacherScore;
-      return delta || a.questionOrder - b.questionOrder;
+      return delta || (mode === 'max' ? a.questionOrder - b.questionOrder : b.questionOrder - a.questionOrder);
     })[0] || null;
   }
   const commentaryIndicatorRows = Object.keys(commentaryByIndicator).map(function (id) {
