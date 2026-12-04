@@ -408,6 +408,26 @@ button:disabled{opacity:.55;cursor:not-allowed;transform:none}
 .bundle-library-empty-icon{display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:#edf3fb;color:var(--blue);font-size:20px}
 @media(max-width:760px){.bundle-library-shell{padding:15px}.bundle-library-tools{grid-template-columns:minmax(0,1fr)}.bundle-library-shell-heading{align-items:flex-start}.bundle-library-resultline{flex-direction:column;gap:4px}.bundle-library-class-group{margin-left:3px;padding-left:10px}.bundle-library-grid{grid-template-columns:minmax(0,1fr)}}
 .option-edit-row{grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 14px}.option-edit-row>label:first-child{grid-column:1;grid-row:1;margin:0}.option-edit-row>.option-answer-key{grid-column:2;grid-row:1;display:flex;align-items:center;justify-content:flex-end;gap:10px;margin:0;white-space:nowrap}.option-edit-row>.option-answer-key>label{display:inline-flex;align-items:center;gap:5px;margin:0;font-weight:500}.option-edit-row>.option-answer-key input{width:auto;margin:0;accent-color:#3157d5}.option-edit-row>input:not([type=file]){grid-column:1/-1;grid-row:2;width:100%;min-width:0}.option-edit-row>.math-preview{grid-column:1/-1;grid-row:3;min-width:0}.option-edit-row>input[type=file]{grid-column:1/-1;grid-row:4;max-width:100%}.option-edit-row>.actions{grid-column:1/-1;grid-row:5;margin:0;flex-wrap:wrap}@media(max-width:620px){.option-edit-row{grid-template-columns:minmax(0,1fr) auto;gap:6px}.option-edit-row>.option-answer-key{font-size:12px;gap:6px}}
+
+/* Final desktop sidebar behavior: fixed while scrolling, collapsed until hover/focus. */
+@media(min-width:621px){
+  .layout{grid-template-columns:64px minmax(0,1fr)!important;gap:0}
+  .side{position:fixed!important;inset:0 auto 0 0!important;width:64px!important;height:100vh!important;max-height:100vh;overflow-x:hidden!important;overflow-y:auto!important;z-index:1100!important;padding:24px 8px!important;transition:width .22s ease,padding .22s ease!important}
+  .side:hover,.side:focus-within{width:244px!important;padding:24px 15px!important}
+  .side .brand{min-width:210px;white-space:nowrap}
+  .side .nav button{white-space:nowrap;overflow:hidden}
+  .main{grid-column:2;min-width:0}
+}
+/* Review-needed assessment cards use a soft red/pink visual cue. */
+.gradebook-section-dot.review{background:#df587c}
+.gradebook-assessment-card.is-review{border-color:#f0b7c5;background:#fff1f4}
+.gradebook-assessment-card.is-review:hover{border-color:#df8299;background:#ffe8ee}
+.gradebook-readiness.review{color:#a52e50;background:#ffdce5}
+.gradebook-assessment-card.is-review .gradebook-readiness-note{color:#8c4358}
+@media(max-width:620px){
+  .side{position:static!important;width:auto!important;height:auto!important;max-height:none;overflow:visible!important}
+}
+
 </style><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css"><script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script><script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script><script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script><script src="https://unpkg.com/docx@9.14.0/dist/index.iife.js"></script></head><body><div id="app"></div><div class="toast" id="toast"></div><script>
 async function saveSoloDominantVerification(attemptId){
  const attempt=(s.attempts||[]).find(function(item){return String(item.attemptId)===String(attemptId)});
@@ -1060,7 +1080,7 @@ async function saveGrade(id){
   questionScores[q.id]=value;
  }
  const feedbackEl=document.getElementById('gradeFeedback_'+id);
- try{const r=await api('gradeAttempt',{attemptId:id,questionScores,feedback:feedbackEl?feedbackEl.value:''});if(!r||!r.ok)throw Error(r&&r.error?r.error:'Nilai gagal disimpan');toast('Skor per butir berhasil disimpan.');await clearReportAttempt();}
+ try{const r=await api('gradeAttempt',{attemptId:id,questionScores,feedback:feedbackEl?feedbackEl.value:''});if(!r||!r.ok)throw Error(r&&r.error?r.error:'Nilai gagal disimpan');toast('Skor per butir berhasil disimpan.');if(String(attempt.assessmentClassification||'').toUpperCase()==='SOLO_TAX'){await loadAttempts({attemptId:id});}else{await clearReportAttempt();}}
  catch(e){toast('Gagal menyimpan nilai: '+e.message)}
 }
 
@@ -1229,7 +1249,7 @@ function gradebook(){
   const reviewedCount=g.items.filter(function(x){return x.teacherReviewed===true}).length;
   g.isSolo=isSolo;g.gradedCount=gradedCount;g.indicatorCount=indicatorCount;g.dominantCount=dominantCount;g.missingCount=missingCount;g.reviewedCount=reviewedCount;
   g.ready=g.items.length>0&&missingCount===0&&reviewedCount===g.items.length&&(!isSolo||(indicatorCount===g.items.length&&dominantCount===g.items.length));
-  g.needsReview=!g.ready&&missingCount===0&&reviewedCount<g.items.length;g.needsCompletion=!g.ready&&!g.needsReview;
+  g.needsReview=!g.ready&&missingCount===0&&(reviewedCount<g.items.length||(isSolo&&(indicatorCount<g.items.length||dominantCount<g.items.length)));g.needsCompletion=!g.ready&&!g.needsReview;
   if(g.ready)g.readinessNote=isSolo?'Seluruh skor, indikator, dan level SOLO telah diverifikasi.':'Seluruh skor per butir telah diperiksa dan disimpan guru.';
   else if(g.needsReview)g.readinessNote=(g.items.length-reviewedCount)+' murid masih menunggu peninjauan dan penyimpanan skor oleh guru.';
   else if(missingCount>0)g.readinessNote=missingCount+' murid masih memiliki skor butir yang belum tersedia.';
