@@ -1243,8 +1243,8 @@ function soloGradebookSummary(attempt,studentName){
  if(developing.length)parts.push('Perlu dikembangkan: '+developing.join('; ')+'.');
  if(!valid.length)parts.push('Persentase indikator belum diverifikasi guru; kekuatan dan kebutuhan pengembangan indikator belum dapat disimpulkan.');
  const aiComment=String(recommendation.keterangan||'').trim();
- const formattedAiComment=aiComment&&/^Pada TP\\b/i.test(aiComment)&&aiComment.split(/\\s+/).filter(Boolean).length<=80
-  ?aiComment.replace(/\\[NAMA_MURID\\]/g,String(studentName||'murid'))
+  const formattedAiComment=aiComment&&/^Pada TP\b/i.test(aiComment)&&aiComment.split(/\s+/).filter(Boolean).length<=80
+   ?aiComment.replace(/\[NAMA_MURID\]/g,String(studentName||'murid'))
   :'';
  return {level:level,note:formattedAiComment||parts.join(' '),finalPercentage:finalPct};
 }
