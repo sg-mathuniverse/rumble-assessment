@@ -74,14 +74,14 @@ function doGet() {
  */
 function getFrontendHtml_() {
   const cache = CacheService.getScriptCache();
-  const cacheKey = 'rumble_frontend_html_v55';
+  const cacheKey = 'rumble_frontend_html_v56';
   const cached = cache.get(cacheKey);
 
   if (cached) {
     return cached;
   }
 
-  const url = 'https://raw.githubusercontent.com/sg-mathuniverse/rumble-assessment/7be7061f33291dcf72e59f824ca8411724c15dd0/index.html';
+  const url = 'https://raw.githubusercontent.com/sg-mathuniverse/rumble-assessment/02829e5a4c646764a4df122749c0d8e76043c603/index.html';
   const response = UrlFetchApp.fetch(url, {
     muteHttpExceptions: true,
     followRedirects: true
@@ -2493,7 +2493,12 @@ function requestSoloAiAssessment_(payload) {
           }
           let keterangan = String(dominant.keterangan || '').trim();
           if (!keterangan || keterangan.length > 3000) throw new Error('AI harus memberikan keterangan yang menghubungkan level SOLO dengan ketercapaian indikator TP.');
-          if (gradebookCommentaryContext && keterangan.split(/\s+/).filter(Boolean).length > 80) throw new Error('Keterangan rekap AI melebihi batas maksimal 80 kata. Minta analisis ulang agar lebih ringkas.');
+          if (gradebookCommentaryContext) {
+            if (keterangan.split(/\s+/).filter(Boolean).length > 80) throw new Error('Keterangan rekap AI melebihi batas maksimal 80 kata. Minta analisis ulang agar lebih ringkas.');
+            if (!/^Pada TP\b/i.test(keterangan) || keterangan.indexOf('[NAMA_MURID]') < 0 || !/Pada indikator/i.test(keterangan) || !/Namun, masih perlu mengembangkan kemampuan/i.test(keterangan)) {
+              throw new Error('Format keterangan rekap AI belum sesuai. Analisis ulang wajib memakai pola Pada TP, indikator kekuatan, dan indikator yang perlu dikembangkan.');
+            }
+          }
           dominantRecommendation = {
             level: level,
             evidenceSummary: evidenceSummary,
