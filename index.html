@@ -483,13 +483,11 @@ async function saveSoloVerification(attemptId){
    if(!levelResponse||!levelResponse.ok)throw Error(levelResponse&&levelResponse.error?levelResponse.error:'Verifikasi indikator tersimpan, tetapi verifikasi level gagal. Tekan tombol simpan kembali untuk melanjutkan.');
   }
   const achievement=savedResult.tpAchievement;
-  if(achievement&&achievement.averagePercentage!==undefined&&achievement.averagePercentage!==null){
-   toast('Verifikasi tersimpan. Rata-rata ketercapaian TP: '+Number(achievement.averagePercentage).toFixed(2)+'% ('+(achievement.category==='exceeds'?'Melampaui':achievement.category==='achieved'?'Tercapai':'Belum Tercapai')+').');
-  }else{
-   toast('Verifikasi indikator berhasil disimpan.');
-  }
   if(recommendation){
-   toast('Verifikasi rekomendasi AI dan seluruh indikator berhasil.');
+   const achievementText=achievement&&achievement.averagePercentage!==undefined&&achievement.averagePercentage!==null
+    ?' Rata-rata ketercapaian TP: '+Number(achievement.averagePercentage).toFixed(2)+'% ('+(achievement.category==='exceeds'?'Melampaui':achievement.category==='achieved'?'Tercapai':'Belum Tercapai')+').'
+    :'';
+   toast('Verifikasi rekomendasi AI dan seluruh indikator berhasil.'+achievementText);
    await clearReportAttempt();
   }else{
    toast('Verifikasi indikator tersimpan. Rekomendasi level SOLO belum tersedia sehingga proses verifikasi belum selesai.');
