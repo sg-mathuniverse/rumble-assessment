@@ -74,14 +74,14 @@ function doGet() {
  */
 function getFrontendHtml_() {
   const cache = CacheService.getScriptCache();
-  const cacheKey = 'rumble_frontend_html_v52';
+  const cacheKey = 'rumble_frontend_html_v53';
   const cached = cache.get(cacheKey);
 
   if (cached) {
     return cached;
   }
 
-  const url = 'https://raw.githubusercontent.com/sg-mathuniverse/rumble-assessment/c281dbb24442610b9c29b7c736e2ff5b45d13da4/index.html';
+  const url = 'https://raw.githubusercontent.com/sg-mathuniverse/rumble-assessment/44f2b5ed26520609ecc5acab6c9ad4bd48add592/index.html';
   const response = UrlFetchApp.fetch(url, {
     muteHttpExceptions: true,
     followRedirects: true
@@ -2078,44 +2078,44 @@ function enrichSoloLearningIndicators_(soloMeta, registryById) {
 }
 
 function requestSoloAiAssessment_(payload) {
-  const attemptId = requiredText_(payload.attemptId, 'ID pengerjaan', 100);
-  const settings = aiSettings_();
+  let attemptId = requiredText_(payload.attemptId, 'ID pengerjaan', 100);
+  let settings = aiSettings_();
   if (!settings.scoringEnabled) throw new Error('AI Penilaian belum diaktifkan oleh Admin.');
-  const prompt = aiPrompts_().filter(function (item) {
+  let prompt = aiPrompts_().filter(function (item) {
     return item.service === 'SCORING' && item.active === true;
   }).sort(function (a, b) { return Number(b.version) - Number(a.version); })[0];
   if (!prompt) throw new Error('Belum ada prompt AI Penilaian aktif.');
-  const attempt = listRows_('Attempts').find(function (item) { return String(item.attemptId) === attemptId; });
-  const assessment = attempt ? listRows_('Assessments').find(function (item) { return String(item.assessmentId) === String(attempt.assessmentId); }) : null;
-  const expiredAttempt = isAttemptExpiredByClock_(attempt, assessment);
+  let attempt = listRows_('Attempts').find(function (item) { return String(item.attemptId) === attemptId; });
+  let assessment = attempt ? listRows_('Assessments').find(function (item) { return String(item.assessmentId) === String(attempt.assessmentId); }) : null;
+  let expiredAttempt = isAttemptExpiredByClock_(attempt, assessment);
   if (!attempt || (['needs_review', 'graded'].indexOf(String(attempt.status || '').toLowerCase()) < 0 && !expiredAttempt)) {
     throw new Error('AI Penilaian hanya dapat diminta untuk jawaban yang sudah dikirim atau sesi yang waktunya telah berakhir.');
   }
   if (!assessment || String(assessment.classification || '').toUpperCase() !== 'SOLO_TAX') {
     throw new Error('AI Penilaian SOLO hanya berlaku untuk Asesmen SOLO Tax.');
   }
-  const questions = listRows_('Questions').filter(function (item) {
+  let questions = listRows_('Questions').filter(function (item) {
     return String(item.assessmentId) === String(attempt.assessmentId);
   }).sort(function (a, b) { return Number(a.order) - Number(b.order); });
   if (!questions.length || questions.some(function (q) { return String(q.type) !== 'essay'; })) {
     throw new Error('Struktur soal asesmen SOLO Tax tidak valid.');
   }
-  const learningIndicatorById = {};
+  let learningIndicatorById = {};
   listRows_('LearningIndicators').forEach(function (indicator) {
     learningIndicatorById[String(indicator.indicatorId || '')] = indicator;
   });
-  const answers = parseJson_(attempt.answersJson, {}) || {};
-  const teacherQuestionScores = parseJson_(attempt.questionScoresJson, {}) || {};
-  const questionInputs = [], deterministic = [];
+  let answers = parseJson_(attempt.answersJson, {}) || {};
+  let teacherQuestionScores = parseJson_(attempt.questionScoresJson, {}) || {};
+  let questionInputs = [], deterministic = [];
   questions.forEach(function (question) {
-    const answer = answers[String(question.questionId)] || {};
-    const photos = answer && Array.isArray(answer.photos) ? answer.photos : [];
-    const subquestions = parseJson_(question.subquestionsJson, []);
-    const textResponses = [];
+    let answer = answers[String(question.questionId)] || {};
+    let photos = answer && Array.isArray(answer.photos) ? answer.photos : [];
+    let subquestions = parseJson_(question.subquestionsJson, []);
+    let textResponses = [];
     if (answer && typeof answer === 'object' && !Array.isArray(answer)) {
       Object.keys(answer).forEach(function (key) {
         if (key === 'photos' || key === 'text') return;
-        const value = String(answer[key] == null ? '' : answer[key]).trim();
+        let value = String(answer[key] == null ? '' : answer[key]).trim();
         if (value && /^\d+$/.test(key)) {
           textResponses.push({ subquestionIndex: Number(key) + 1, prompt: String(subquestions[Number(key)] || ''), answer: value });
         }
@@ -2124,9 +2124,9 @@ function requestSoloAiAssessment_(payload) {
     } else if (typeof answer === 'string' && answer.trim()) {
       textResponses.push({ subquestionIndex: 1, prompt: '', answer: answer.trim() });
     }
-    const meta = parseJson_(question.answerJson, {}) || {};
-    const soloMeta = meta.__soloTaxMeta || {};
-    const indicators = enrichSoloLearningIndicators_(soloMeta, learningIndicatorById);
+    let meta = parseJson_(question.answerJson, {}) || {};
+    let soloMeta = meta.__soloTaxMeta || {};
+    let indicators = enrichSoloLearningIndicators_(soloMeta, learningIndicatorById);
     if (!textResponses.length && !photos.length) {
       deterministic.push({
         questionId: String(question.questionId), order: Number(question.order),
@@ -2140,13 +2140,13 @@ function requestSoloAiAssessment_(payload) {
       return;
     }
     if (!textResponses.length && photos.length) {
-      const maximumScore = Number(question.points);
-      const hasSavedTeacherScore = String(attempt.status || '').toLowerCase() === 'graded' &&
+      let maximumScore = Number(question.points);
+      let hasSavedTeacherScore = String(attempt.status || '').toLowerCase() === 'graded' &&
         Object.prototype.hasOwnProperty.call(teacherQuestionScores, String(question.questionId)) &&
         isFinite(Number(teacherQuestionScores[String(question.questionId)])) &&
         isFinite(maximumScore) && maximumScore > 0;
-      const teacherScore = hasSavedTeacherScore ? Number(teacherQuestionScores[String(question.questionId)]) : null;
-      const scorePercentage = hasSavedTeacherScore
+      let teacherScore = hasSavedTeacherScore ? Number(teacherQuestionScores[String(question.questionId)]) : null;
+      let scorePercentage = hasSavedTeacherScore
         ? Math.round((teacherScore / maximumScore) * 10000) / 100
         : null;
       deterministic.push({
@@ -2195,26 +2195,26 @@ function requestSoloAiAssessment_(payload) {
     });
   });
   // Ringkasan kuantitatif dari skor guru tersimpan; tidak menggunakan atau membaca foto.
-  const quantitativeQuestions = [], quantitativeIndicators = {}, quantitativeIndicatorMeta = {};
+  let quantitativeQuestions = [], quantitativeIndicators = {}, quantitativeIndicatorMeta = {};
   questions.forEach(function (question) {
-    const questionId = String(question.questionId);
-    const maximum = Number(question.points);
+    let questionId = String(question.questionId);
+    let maximum = Number(question.points);
     if (String(attempt.status || '').toLowerCase() !== 'graded' ||
         !Object.prototype.hasOwnProperty.call(teacherQuestionScores, questionId) ||
         !isFinite(maximum) || maximum <= 0) return;
-    const score = Number(teacherQuestionScores[questionId]);
+    let score = Number(teacherQuestionScores[questionId]);
     if (!isFinite(score) || score < 0 || score > maximum) return;
-    const percentage = Math.round((score / maximum) * 100);
-    const meta = parseJson_(question.answerJson, {}) || {};
-    const solo = meta.__soloTaxMeta || {};
-    const indicators = enrichSoloLearningIndicators_(solo, learningIndicatorById);
+    let percentage = Math.round((score / maximum) * 100);
+    let meta = parseJson_(question.answerJson, {}) || {};
+    let solo = meta.__soloTaxMeta || {};
+    let indicators = enrichSoloLearningIndicators_(solo, learningIndicatorById);
     quantitativeQuestions.push({
       questionId: questionId, order: Number(question.order),
       teacherScore: score, maximumScore: maximum, percentage: percentage,
       indicatorIds: indicators.map(function (item) { return String(item.indicatorId || ''); }).filter(Boolean)
     });
     indicators.forEach(function (indicator) {
-      const id = String(indicator.indicatorId || '');
+      let id = String(indicator.indicatorId || '');
       if (!id) return;
       if (!quantitativeIndicators[id]) quantitativeIndicators[id] = [];
       quantitativeIndicators[id].push(percentage);
@@ -2226,13 +2226,13 @@ function requestSoloAiAssessment_(payload) {
       }
     });
   });
-  const quantitativeSummary = {
+  let quantitativeSummary = {
     method: 'Rata-rata sederhana persentase per soal; persentase tiap soal dibulatkan ke bilangan bulat terdekat sebelum dirata-ratakan.',
     questions: quantitativeQuestions,
     indicators: Object.keys(quantitativeIndicators).map(function (id) {
-      const values = quantitativeIndicators[id];
-      const registered = learningIndicatorById[id] || {};
-      const indicatorMeta = quantitativeIndicatorMeta[id] || {};
+      let values = quantitativeIndicators[id];
+      let registered = learningIndicatorById[id] || {};
+      let indicatorMeta = quantitativeIndicatorMeta[id] || {};
       return {
         indicatorId: id,
         indicatorCode: String(registered.indicatorCode || indicatorMeta.indicatorCode || ''),
@@ -2248,32 +2248,32 @@ function requestSoloAiAssessment_(payload) {
   // Keterangan rekap menggunakan skor guru per soal; nama murid tidak dikirim ke AI.
   let objectiveSnapshotForCommentary = null;
   questions.some(function (question) {
-    const meta = parseJson_(question.answerJson, {}) || {};
-    const snapshot = meta.__soloTaxMeta && meta.__soloTaxMeta.learningObjectiveSnapshot;
+    let meta = parseJson_(question.answerJson, {}) || {};
+    let snapshot = meta.__soloTaxMeta && meta.__soloTaxMeta.learningObjectiveSnapshot;
     if (snapshot && typeof snapshot === 'object') { objectiveSnapshotForCommentary = snapshot; return true; }
     return false;
   });
   function compareSoloIndicatorCodes_(left, right) {
-    const a = String(left || '').match(/\d+/g) || [], b = String(right || '').match(/\d+/g) || [];
+    let a = String(left || '').match(/\d+/g) || [], b = String(right || '').match(/\d+/g) || [];
     for (let i = 0; i < Math.max(a.length, b.length); i++) {
-      const av = i < a.length ? Number(a[i]) : -1, bv = i < b.length ? Number(b[i]) : -1;
+      let av = i < a.length ? Number(a[i]) : -1, bv = i < b.length ? Number(b[i]) : -1;
       if (av !== bv) return av - bv;
     }
     return String(left || '').localeCompare(String(right || ''), 'id', { numeric: true, sensitivity: 'base' });
   }
-  const commentaryByIndicator = {};
+  let commentaryByIndicator = {};
   let commentaryScoresComplete = String(attempt.status || '').toLowerCase() === 'graded';
   questions.forEach(function (question) {
-    const questionId = String(question.questionId || ''), maximum = Number(question.points);
-    const rawScore = teacherQuestionScores[questionId];
+    let questionId = String(question.questionId || ''), maximum = Number(question.points);
+    let rawScore = teacherQuestionScores[questionId];
     if (!Object.prototype.hasOwnProperty.call(teacherQuestionScores, questionId) ||
         rawScore === null || rawScore === undefined || rawScore === '' ||
         !isFinite(Number(rawScore)) || !isFinite(maximum) || maximum < 0) {
       commentaryScoresComplete = false; return;
     }
-    const meta = parseJson_(question.answerJson, {}) || {};
-    const indicators = enrichSoloLearningIndicators_(meta.__soloTaxMeta || {}, learningIndicatorById);
-    const candidate = {
+    let meta = parseJson_(question.answerJson, {}) || {};
+    let indicators = enrichSoloLearningIndicators_(meta.__soloTaxMeta || {}, learningIndicatorById);
+    let candidate = {
       questionId: questionId, questionOrder: Number(question.order),
       teacherScore: Number(rawScore), maximumScore: maximum,
       questionText: [String(question.text || ''), String(question.passageText || ''),
@@ -2281,7 +2281,7 @@ function requestSoloAiAssessment_(payload) {
       ].filter(Boolean).join(' ').slice(0, 3000)
     };
     indicators.forEach(function (indicator) {
-      const id = String(indicator.indicatorId || ''); if (!id) return;
+      let id = String(indicator.indicatorId || ''); if (!id) return;
       if (!commentaryByIndicator[id]) commentaryByIndicator[id] = {
         indicatorCode: String(indicator.indicatorCode || ''), description: String(indicator.description || ''), questions: []
       };
@@ -2290,29 +2290,29 @@ function requestSoloAiAssessment_(payload) {
   });
   function selectCommentaryQuestion_(indicator, mode) {
     return indicator.questions.slice().sort(function (a, b) {
-      const delta = mode === 'max' ? b.teacherScore - a.teacherScore : a.teacherScore - b.teacherScore;
+      let delta = mode === 'max' ? b.teacherScore - a.teacherScore : a.teacherScore - b.teacherScore;
       return delta || (mode === 'max' ? a.questionOrder - b.questionOrder : b.questionOrder - a.questionOrder);
     })[0] || null;
   }
-  const commentaryIndicatorRows = Object.keys(commentaryByIndicator).map(function (id) {
-    const item = commentaryByIndicator[id];
+  let commentaryIndicatorRows = Object.keys(commentaryByIndicator).map(function (id) {
+    let item = commentaryByIndicator[id];
     return { indicatorCode: item.indicatorCode, description: item.description,
       strongestQuestion: selectCommentaryQuestion_(item, 'max'),
       weakestQuestion: selectCommentaryQuestion_(item, 'min') };
   }).filter(function (item) { return item.strongestQuestion && item.weakestQuestion; });
   function chooseCommentaryIndicator_(items, mode) {
     return items.slice().sort(function (a, b) {
-      const av = mode === 'max' ? a.strongestQuestion.teacherScore : a.weakestQuestion.teacherScore;
-      const bv = mode === 'max' ? b.strongestQuestion.teacherScore : b.weakestQuestion.teacherScore;
-      const delta = mode === 'max' ? bv - av : av - bv;
+      let av = mode === 'max' ? a.strongestQuestion.teacherScore : a.weakestQuestion.teacherScore;
+      let bv = mode === 'max' ? b.strongestQuestion.teacherScore : b.weakestQuestion.teacherScore;
+      let delta = mode === 'max' ? bv - av : av - bv;
       return delta || compareSoloIndicatorCodes_(b.indicatorCode, a.indicatorCode);
     })[0] || null;
   }
-  const strongestCommentaryIndicator = chooseCommentaryIndicator_(commentaryIndicatorRows, 'max');
-  const weakestCommentaryIndicator = chooseCommentaryIndicator_(commentaryIndicatorRows, 'min');
-  const finalScorePercentForCommentary = Number(attempt.maxScore) > 0
+  let strongestCommentaryIndicator = chooseCommentaryIndicator_(commentaryIndicatorRows, 'max');
+  let weakestCommentaryIndicator = chooseCommentaryIndicator_(commentaryIndicatorRows, 'min');
+  let finalScorePercentForCommentary = Number(attempt.maxScore) > 0
     ? Math.round(Number(attempt.score) / Number(attempt.maxScore) * 100) : null;
-  const gradebookCommentaryContext = commentaryScoresComplete && strongestCommentaryIndicator && weakestCommentaryIndicator
+  let gradebookCommentaryContext = commentaryScoresComplete && strongestCommentaryIndicator && weakestCommentaryIndicator
     ? {
         tpCode: String(objectiveSnapshotForCommentary && objectiveSnapshotForCommentary.tpCode || ''),
         studentNameToken: '[NAMA_MURID]',
@@ -2335,12 +2335,12 @@ function requestSoloAiAssessment_(payload) {
     : null;
   let aiResults = [], dominantRecommendation = null, usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 }, model = '';
   if (questionInputs.length || quantitativeQuestions.length) {
-    const systemPrompt = prompt.content + '\\n\\nATURAN WAJIB OUTPUT: Kembalikan JSON valid saja tanpa markdown. Ikuti NAMA KEY secara persis dan jangan mengganti nama, menghilangkan, atau memindahkan field wajib. Objek dominantLevel WAJIB memiliki key level, evidenceSummary, keterangan, recommendationBasis, dan questionEvidence. Jangan mengembalikan dominantLevel sebagai objek kosong. Jika bukti kualitatif maupun kuantitatif benar-benar tidak memadai, gunakan dominantLevel:null. Contoh struktur lengkap:  {"questions":[{"questionId":"...","recommendedScore":1,"evidenceSufficient":true,"reason":"...","evidence":["bukti jawaban"],"indicatorAnalysis":[{"indicatorId":"...","status":"mastered|developing|needs_improvement|insufficient_evidence","recommendedPercentage":80,"evidence":"alasan berbasis jawaban"}]}],"dominantLevel":{"level":"PRESTRUCTURAL|UNISTRUKTURAL|MULTISTRUKTURAL|RELATIONAL|EXTENDED_ABSTRACT","evidenceSummary":"ringkasan bukti kualitatif lintas jawaban","keterangan":"narasi singkat yang menghubungkan level SOLO dengan ketercapaian indikator TP","questionEvidence":[{"questionId":"...","evidence":"bukti spesifik dari jawaban"}]}}. Nilai rekomendasi per soal harus 1 sampai nilai maksimal jika jawaban teks ada dan bukti cukup; jika tidak cukup, recommendedScore null dan evidenceSufficient false. Jangan memberi skor 0 untuk jawaban teks. Cocokkan makna dan penalaran dengan panduan jawaban guru serta rubrik; terima cara penyelesaian setara, jangan hanya mencocokkan kata. teacherScore adalah skor sementara dari guru: bandingkan secara independen, jangan otomatis menyalinnya dan jelaskan alasan jika berbeda. Analisis setiap indikator dengan menjadikan description/deskripsi dari Admin sebagai definisi kemampuan yang sedang dinilai, bukan sekadar metadata. Tafsirkan deskripsi menjadi perilaku atau kompetensi yang dapat diamati, lalu cocokkan bukti jawaban pada indikator tersebut secara spesifik; jangan mengasumsikan kemampuan yang tidak tercantum dalam deskripsi. Jangan mengubah, memperluas, atau mengganti rumusan resmi indikator dari Admin. Jika satu soal terkait beberapa indikator, nilai setiap indikator secara terpisah berdasarkan bagian bukti yang relevan dan jangan otomatis memberi kesimpulan atau persentase yang sama hanya karena berasal dari soal yang sama. Kode resmi indicatorCode boleh dipakai untuk menyebut indikator, sedangkan deskripsi menjadi acuan utama interpretasi. indicatorId adalah kunci teknis internal untuk pencocokan data, bukan kode yang boleh ditampilkan. Jangan pernah menyalin atau menyebut nilai indicatorId (misalnya IND-... yang merupakan ID internal) di evidenceSummary, keterangan, reason, evidence, atau narasi lain. Jika perlu menyebut indikator, gunakan hanya indicatorCode resmi dari Admin dan/atau deskripsinya. Untuk setiap indikator dengan bukti cukup, berikan recommendedPercentage 0-100 sebagai estimasi kualitatif berdasarkan bukti dan deskripsi indikator, bukan hasil perhitungan skor; jika bukti tidak cukup, gunakan null dan status insufficient_evidence. Persentase adalah rekomendasi untuk ditinjau guru. Foto tidak dikirim ke AI; foto wajib diperiksa manual. Rekomendasi level SOLO harus mempertimbangkan gabungan analisis kualitatif jawaban teks jika tersedia, rata-rata persentase skor guru per soal, dan rata-rata persentase ketercapaian tiap indikator dalam quantitativeSummary. Gunakan indicatorCode dan description pada setiap indikator di quantitativeSummary untuk memahami kompetensi yang diwakili oleh angka tersebut dan menyesuaikan interpretasi AI terhadap kemampuan yang dinilai. Pada jalur quantitative-only, deskripsi indikator membantu memberi konteks kompetensi, tetapi skor persentase tetap tidak membuktikan proses berpikir atau perilaku kognitif tertentu; nyatakan keterbatasan ini dan jangan menyimpulkan Relational atau Extended Abstract hanya dari nilai tinggi. Data angka boleh menjadi dasar rekomendasi, bukan diabaikan, tetapi jangan menyatakan angka saja membuktikan proses berpikir. Jika jawaban hanya foto atau tidak ada teks yang dapat dibaca AI, berikan rekomendasi level sementara dari pola rata-rata skor dan indikator bila data kuantitatif tersedia; jelaskan bahwa rekomendasi sementara berbasis skor guru dan indikator, bukan pembacaan foto atau bukti kualitatif. Jika data kualitatif dan kuantitatif sama-sama tersedia, pertimbangkan keduanya dan jelaskan bila tidak selaras. Isi recommendationBasis dengan \'qualitative_and_quantitative\' atau \'quantitative_only_provisional\'. questionEvidence harus memuat setiap soal teks yang dianalisis tepat satu kali; jika tidak ada jawaban teks, gunakan array kosong. Jika tidak ada bukti kualitatif maupun data skor guru yang memadai, dominantLevel harus null.';
+    let systemPrompt = prompt.content + '\\n\\nATURAN WAJIB OUTPUT: Kembalikan JSON valid saja tanpa markdown. Ikuti NAMA KEY secara persis dan jangan mengganti nama, menghilangkan, atau memindahkan field wajib. Objek dominantLevel WAJIB memiliki key level, evidenceSummary, keterangan, recommendationBasis, dan questionEvidence. Jangan mengembalikan dominantLevel sebagai objek kosong. Jika bukti kualitatif maupun kuantitatif benar-benar tidak memadai, gunakan dominantLevel:null. Contoh struktur lengkap:  {"questions":[{"questionId":"...","recommendedScore":1,"evidenceSufficient":true,"reason":"...","evidence":["bukti jawaban"],"indicatorAnalysis":[{"indicatorId":"...","status":"mastered|developing|needs_improvement|insufficient_evidence","recommendedPercentage":80,"evidence":"alasan berbasis jawaban"}]}],"dominantLevel":{"level":"PRESTRUCTURAL|UNISTRUKTURAL|MULTISTRUKTURAL|RELATIONAL|EXTENDED_ABSTRACT","evidenceSummary":"ringkasan bukti kualitatif lintas jawaban","keterangan":"narasi singkat yang menghubungkan level SOLO dengan ketercapaian indikator TP","questionEvidence":[{"questionId":"...","evidence":"bukti spesifik dari jawaban"}]}}. Nilai rekomendasi per soal harus 1 sampai nilai maksimal jika jawaban teks ada dan bukti cukup; jika tidak cukup, recommendedScore null dan evidenceSufficient false. Jangan memberi skor 0 untuk jawaban teks. Cocokkan makna dan penalaran dengan panduan jawaban guru serta rubrik; terima cara penyelesaian setara, jangan hanya mencocokkan kata. teacherScore adalah skor sementara dari guru: bandingkan secara independen, jangan otomatis menyalinnya dan jelaskan alasan jika berbeda. Analisis setiap indikator dengan menjadikan description/deskripsi dari Admin sebagai definisi kemampuan yang sedang dinilai, bukan sekadar metadata. Tafsirkan deskripsi menjadi perilaku atau kompetensi yang dapat diamati, lalu cocokkan bukti jawaban pada indikator tersebut secara spesifik; jangan mengasumsikan kemampuan yang tidak tercantum dalam deskripsi. Jangan mengubah, memperluas, atau mengganti rumusan resmi indikator dari Admin. Jika satu soal terkait beberapa indikator, nilai setiap indikator secara terpisah berdasarkan bagian bukti yang relevan dan jangan otomatis memberi kesimpulan atau persentase yang sama hanya karena berasal dari soal yang sama. Kode resmi indicatorCode boleh dipakai untuk menyebut indikator, sedangkan deskripsi menjadi acuan utama interpretasi. indicatorId adalah kunci teknis internal untuk pencocokan data, bukan kode yang boleh ditampilkan. Jangan pernah menyalin atau menyebut nilai indicatorId (misalnya IND-... yang merupakan ID internal) di evidenceSummary, keterangan, reason, evidence, atau narasi lain. Jika perlu menyebut indikator, gunakan hanya indicatorCode resmi dari Admin dan/atau deskripsinya. Untuk setiap indikator dengan bukti cukup, berikan recommendedPercentage 0-100 sebagai estimasi kualitatif berdasarkan bukti dan deskripsi indikator, bukan hasil perhitungan skor; jika bukti tidak cukup, gunakan null dan status insufficient_evidence. Persentase adalah rekomendasi untuk ditinjau guru. Foto tidak dikirim ke AI; foto wajib diperiksa manual. Rekomendasi level SOLO harus mempertimbangkan gabungan analisis kualitatif jawaban teks jika tersedia, rata-rata persentase skor guru per soal, dan rata-rata persentase ketercapaian tiap indikator dalam quantitativeSummary. Gunakan indicatorCode dan description pada setiap indikator di quantitativeSummary untuk memahami kompetensi yang diwakili oleh angka tersebut dan menyesuaikan interpretasi AI terhadap kemampuan yang dinilai. Pada jalur quantitative-only, deskripsi indikator membantu memberi konteks kompetensi, tetapi skor persentase tetap tidak membuktikan proses berpikir atau perilaku kognitif tertentu; nyatakan keterbatasan ini dan jangan menyimpulkan Relational atau Extended Abstract hanya dari nilai tinggi. Data angka boleh menjadi dasar rekomendasi, bukan diabaikan, tetapi jangan menyatakan angka saja membuktikan proses berpikir. Jika jawaban hanya foto atau tidak ada teks yang dapat dibaca AI, berikan rekomendasi level sementara dari pola rata-rata skor dan indikator bila data kuantitatif tersedia; jelaskan bahwa rekomendasi sementara berbasis skor guru dan indikator, bukan pembacaan foto atau bukti kualitatif. Jika data kualitatif dan kuantitatif sama-sama tersedia, pertimbangkan keduanya dan jelaskan bila tidak selaras. Isi recommendationBasis dengan \'qualitative_and_quantitative\' atau \'quantitative_only_provisional\'. questionEvidence harus memuat setiap soal teks yang dianalisis tepat satu kali; jika tidak ada jawaban teks, gunakan array kosong. Jika tidak ada bukti kualitatif maupun data skor guru yang memadai, dominantLevel harus null.';
     if (gradebookCommentaryContext) {
       systemPrompt += '\n\nATURAN KHUSUS KETERANGAN REKAP NILAI SOLO TAX: Gunakan gradebookCommentaryContext sebagai sumber pemilihan indikator, skor, dan soal. TP adalah Tujuan Pembelajaran; indikator merupakan kompetensi yang berbeda dari TP. Keterangan WAJIB maksimal 80 kata dan mengikuti pola: Pada TP [kode TP], [NAMA_MURID] memperoleh nilai [Nilai Akhir] dengan capaian [uraian capaian]. Pada indikator [kode/deskripsi indikator kekuatan], ia mampu [uraian kekuatan sesuai soal], khususnya [uraian spesifik permasalahan]. Namun, masih perlu mengembangkan kemampuan [kode/deskripsi indikator pengembangan], khususnya dalam [uraian spesifik sesuai soal pengembangan]. Gunakan questionText strength dan development masing-masing. Jika indikator kekuatan dan pengembangan sama, uraian tetap harus berbeda sesuai soal yang terpilih; jangan menyalin kalimat yang sama. Jangan menukar soal/indikator dan jangan mengarang kemampuan. Pertahankan token [NAMA_MURID] persis. Kembalikan satu paragraf Bahasa Indonesia maksimal 80 kata.';
     }
     try {
-      const aiInput = 'Nilai data jawaban berikut. Nama murid tidak dikirim; gunakan token [NAMA_MURID] pada keterangan. quantitativeSummary berisi skor guru tersimpan. gradebookCommentaryContext berisi pemilihan indikator kekuatan dan pengembangan berdasarkan skor terbesar/terkecil per indikator. Data: ' + JSON.stringify({ questions: questionInputs, quantitativeSummary: quantitativeSummary, gradebookCommentaryContext: gradebookCommentaryContext });
+      let aiInput = 'Nilai data jawaban berikut. Nama murid tidak dikirim; gunakan token [NAMA_MURID] pada keterangan. quantitativeSummary berisi skor guru tersimpan. gradebookCommentaryContext berisi pemilihan indikator kekuatan dan pengembangan berdasarkan skor terbesar/terkecil per indikator. Data: ' + JSON.stringify({ questions: questionInputs, quantitativeSummary: quantitativeSummary, gradebookCommentaryContext: gradebookCommentaryContext });
       let response = tokenPortalChatCompletion_([
         { role: 'system', content: systemPrompt },
         { role: 'user', content: aiInput }
@@ -2348,14 +2348,14 @@ function requestSoloAiAssessment_(payload) {
       model = response.model;
       usage = response.usage;
       if (String(response.finishReason || '').toLowerCase() === 'length') {
-        const compactPrompt = systemPrompt +
+        let compactPrompt = systemPrompt +
           ' OUTPUT RINGKAS WAJIB: tetap JSON lengkap sesuai skema. Maksimal satu kalimat pendek untuk reason, satu bukti pendek per soal, satu kalimat evidence per indikator, evidenceSummary dan keterangan masing-masing maksimal dua kalimat. Jangan mengulang soal atau rubrik. Jangan menghilangkan indikator, soal, questionEvidence, atau field wajib. Gunakan frasa singkat.';
-        const retry = tokenPortalChatCompletion_([
+        let retry = tokenPortalChatCompletion_([
           { role: 'system', content: compactPrompt },
           { role: 'user', content: aiInput }
         ], settings.model, Math.max(settings.maxOutputTokens, 6000));
-        const firstUsage = usage || {};
-        const retryUsage = retry.usage || {};
+        let firstUsage = usage || {};
+        let retryUsage = retry.usage || {};
         usage = {
           promptTokens: (Number(firstUsage.promptTokens)||0) + (Number(retryUsage.promptTokens)||0),
           completionTokens: (Number(firstUsage.completionTokens)||0) + (Number(retryUsage.completionTokens)||0),
@@ -2371,13 +2371,13 @@ function requestSoloAiAssessment_(payload) {
           .replace(/\s*```\s*$/, '').trim();
         // Beberapa model menambahkan kalimat pembuka/penutup di luar JSON.
         // Ambil objek JSON terluar sebelum parsing; jangan mengubah isi JSON.
-        const firstBrace = clean.indexOf('{');
-        const lastBrace = clean.lastIndexOf('}');
+        let firstBrace = clean.indexOf('{');
+        let lastBrace = clean.lastIndexOf('}');
         if (firstBrace >= 0 && lastBrace > firstBrace) clean = clean.slice(firstBrace, lastBrace + 1);
         parsed = JSON.parse(clean);
       } catch (error) {
-        const finish = String(response.finishReason || 'tidak tersedia');
-        const tail = String(response.content || '').slice(-180).replace(/\s+/g, ' ');
+        let finish = String(response.finishReason || 'tidak tersedia');
+        let tail = String(response.content || '').slice(-180).replace(/\s+/g, ' ');
         throw new Error('Format jawaban AI tidak valid (finish_reason: ' + finish + '). ' +
           'Kemungkinan keluaran terpotong atau model menambahkan format yang tidak sesuai. ' +
           'Akhir respons: ' + tail);
@@ -2385,37 +2385,37 @@ function requestSoloAiAssessment_(payload) {
       if (!parsed || !Array.isArray(parsed.questions) || parsed.questions.length !== questionInputs.length) {
         throw new Error('Hasil AI tidak mencakup seluruh soal uraian yang dapat dianalisis.');
       }
-      const byQuestion = {};
+      let byQuestion = {};
       questionInputs.forEach(function (item) { byQuestion[item.questionId] = item; });
-      const seen = {};
+      let seen = {};
       aiResults = parsed.questions.map(function (item) {
-        const id = String(item.questionId || '');
-        const input = byQuestion[id];
+        let id = String(item.questionId || '');
+        let input = byQuestion[id];
         if (!input || seen[id]) throw new Error('Hasil AI memuat ID soal yang tidak valid atau berulang.');
         seen[id] = true;
-        const enough = item.evidenceSufficient === true;
-        const reason = String(item.reason || '').trim();
+        let enough = item.evidenceSufficient === true;
+        let reason = String(item.reason || '').trim();
         if (!reason) throw new Error('AI harus menjelaskan alasan rekomendasi pada soal nomor ' + input.order + '.');
-        const score = item.recommendedScore === null || item.recommendedScore === undefined ? null : Number(item.recommendedScore);
+        let score = item.recommendedScore === null || item.recommendedScore === undefined ? null : Number(item.recommendedScore);
         if (enough && (!isFinite(score) || score < 1 || score > Number(input.maximumScore))) {
           throw new Error('Rekomendasi nilai AI di luar rentang untuk soal nomor ' + input.order + '.');
         }
         if (!enough && score !== null) throw new Error('AI harus mengosongkan rekomendasi nilai jika bukti tidak mencukupi.');
-        const evidence = Array.isArray(item.evidence) ? item.evidence.map(function (value) { return String(value || '').trim(); }).filter(Boolean) : [];
+        let evidence = Array.isArray(item.evidence) ? item.evidence.map(function (value) { return String(value || '').trim(); }).filter(Boolean) : [];
         if (enough && !evidence.length) throw new Error('AI harus menyertakan bukti jawaban untuk setiap rekomendasi nilai.');
-        const expectedIndicators = input.indicators.map(function (indicator) { return indicator.indicatorId; }).sort();
-        const indicatorResults = Array.isArray(item.indicatorAnalysis) ? item.indicatorAnalysis : [];
-        const receivedIndicators = indicatorResults.map(function (indicator) { return String(indicator.indicatorId || ''); }).sort();
+        let expectedIndicators = input.indicators.map(function (indicator) { return indicator.indicatorId; }).sort();
+        let indicatorResults = Array.isArray(item.indicatorAnalysis) ? item.indicatorAnalysis : [];
+        let receivedIndicators = indicatorResults.map(function (indicator) { return String(indicator.indicatorId || ''); }).sort();
         if (expectedIndicators.length !== receivedIndicators.length || expectedIndicators.some(function (id, index) { return id !== receivedIndicators[index]; })) {
           throw new Error('Analisis AI harus mencakup setiap indikator pada soal nomor ' + input.order + '.');
         }
-        const statuses = ['mastered', 'developing', 'needs_improvement', 'insufficient_evidence'];
-        const normalizedIndicators = indicatorResults.map(function (indicator) {
-          const status = String(indicator.status || '');
-          const indicatorEvidence = String(indicator.evidence || '').trim();
+        let statuses = ['mastered', 'developing', 'needs_improvement', 'insufficient_evidence'];
+        let normalizedIndicators = indicatorResults.map(function (indicator) {
+          let status = String(indicator.status || '');
+          let indicatorEvidence = String(indicator.evidence || '').trim();
           if (statuses.indexOf(status) < 0 || !indicatorEvidence) throw new Error('Analisis indikator AI tidak valid atau tanpa bukti.');
-          const rawPercentage = indicator.recommendedPercentage;
-          const recommendedPercentage = rawPercentage === null || rawPercentage === undefined || rawPercentage === '' ? null : Number(rawPercentage);
+          let rawPercentage = indicator.recommendedPercentage;
+          let recommendedPercentage = rawPercentage === null || rawPercentage === undefined || rawPercentage === '' ? null : Number(rawPercentage);
           if (status === 'insufficient_evidence' && recommendedPercentage !== null) throw new Error('Persentase rekomendasi harus kosong jika bukti indikator belum cukup.');
           if (status !== 'insufficient_evidence' && (!isFinite(recommendedPercentage) || recommendedPercentage < 0 || recommendedPercentage > 100)) throw new Error('Persentase rekomendasi indikator AI harus berada pada rentang 0–100%.');
           return { indicatorId: String(indicator.indicatorId), status: status, recommendedPercentage: recommendedPercentage, evidence: indicatorEvidence };
@@ -2431,42 +2431,42 @@ function requestSoloAiAssessment_(payload) {
         };
       });
       {
-        const dominant = parsed.dominantLevel;
+        let dominant = parsed.dominantLevel;
         if (dominant !== null) {
           if (!dominant || typeof dominant !== 'object' || Array.isArray(dominant)) {
             throw new Error('Rekomendasi level SOLO dominan AI tidak valid.');
           }
-          const allowedLevels = ['PRESTRUCTURAL', 'UNISTRUCTURAL', 'MULTISTRUKTURAL', 'RELATIONAL', 'EXTENDED_ABSTRACT'];
-          const levelValue = dominant.level || dominant.soloLevel || dominant.dominantLevel || dominant.levelSolo || dominant.level_solo || '';
+          let allowedLevels = ['PRESTRUCTURAL', 'UNISTRUCTURAL', 'MULTISTRUKTURAL', 'RELATIONAL', 'EXTENDED_ABSTRACT'];
+          let levelValue = dominant.level || dominant.soloLevel || dominant.dominantLevel || dominant.levelSolo || dominant.level_solo || '';
           let level = String(levelValue).trim().toUpperCase().replace(/[ -]+/g, '_');
           // Terima ejaan Indonesia "UNISTRUKTURAL" dan normalisasi
           // ke kode internal "UNISTRUCTURAL" agar validasi konsisten.
-          const levelAliases = { UNISTRUKTURAL: 'UNISTRUCTURAL' };
+          let levelAliases = { UNISTRUKTURAL: 'UNISTRUCTURAL' };
           level = levelAliases[level] || level;
-          const evidenceSummary = String(dominant.evidenceSummary || dominant.evidence_summary || dominant.summary || dominant.ringkasanBukti || dominant.ringkasan_bukti || '').trim();
-          const rawQuestionEvidence = Array.isArray(dominant.questionEvidence) ? dominant.questionEvidence : [];
-          const expectedIds = questionInputs.map(function (item) { return String(item.questionId); });
-          const expectedIdSet = {};
+          let evidenceSummary = String(dominant.evidenceSummary || dominant.evidence_summary || dominant.summary || dominant.ringkasanBukti || dominant.ringkasan_bukti || '').trim();
+          let rawQuestionEvidence = Array.isArray(dominant.questionEvidence) ? dominant.questionEvidence : [];
+          let expectedIds = questionInputs.map(function (item) { return String(item.questionId); });
+          let expectedIdSet = {};
           expectedIds.forEach(function (id) { expectedIdSet[id] = true; });
 
           // Beberapa model menghilangkan atau menggandakan ID bukti. Pertahankan
           // bukti AI yang cocok, abaikan ID asing/duplikat, lalu lengkapi yang
           // hilang hanya dengan kutipan teks asli jawaban murid.
-          const evidenceById = {};
+          let evidenceById = {};
           rawQuestionEvidence.forEach(function (item) {
             if (!item || typeof item !== 'object') return;
-            const id = String(item.questionId || '').trim();
-            const evidence = String(item.evidence || '').trim();
+            let id = String(item.questionId || '').trim();
+            let evidence = String(item.evidence || '').trim();
             if (!expectedIdSet[id] || !evidence || evidence.length > 3000 || evidenceById[id]) return;
             evidenceById[id] = evidence;
           });
-          const normalizedQuestionEvidence = questionInputs.map(function (input) {
+          let normalizedQuestionEvidence = questionInputs.map(function (input) {
             let evidence = evidenceById[input.questionId] || '';
             if (!evidence) {
-              const sourceText = (Array.isArray(input.textResponses) ? input.textResponses : [])
+              let sourceText = (Array.isArray(input.textResponses) ? input.textResponses : [])
                 .map(function (response) {
-                  const promptText = String(response.prompt || '').trim();
-                  const answerText = String(response.answer || '').trim();
+                  let promptText = String(response.prompt || '').trim();
+                  let answerText = String(response.answer || '').trim();
                   return (promptText ? 'Pertanyaan: ' + promptText + '\n' : '') +
                     (answerText ? 'Jawaban murid: ' + answerText : '');
                 })
@@ -2491,7 +2491,7 @@ function requestSoloAiAssessment_(payload) {
           if (normalizedQuestionEvidence.some(function (item) { return !item.evidence; })) {
             throw new Error('Bukti jawaban teks tidak tersedia untuk melengkapi seluruh soal. Periksa data jawaban murid.');
           }
-          const keterangan = String(dominant.keterangan || '').trim();
+          let keterangan = String(dominant.keterangan || '').trim();
           if (!keterangan || keterangan.length > 3000) throw new Error('AI harus memberikan keterangan yang menghubungkan level SOLO dengan ketercapaian indikator TP.');
           if (gradebookCommentaryContext && keterangan.split(/\s+/).filter(Boolean).length > 80) throw new Error('Keterangan rekap AI melebihi batas maksimal 80 kata. Minta analisis ulang agar lebih ringkas.');
           dominantRecommendation = {
@@ -2512,9 +2512,9 @@ function requestSoloAiAssessment_(payload) {
       throw error;
     }
   }
-  const results = deterministic.concat(aiResults).sort(function (a, b) { return a.order - b.order; });
-  const now = currentTimestamp_();
-  const record = {
+  let results = deterministic.concat(aiResults).sort(function (a, b) { return a.order - b.order; });
+  let now = currentTimestamp_();
+  let record = {
     version: 2, assessmentId: String(attempt.assessmentId), promptId: prompt.promptId,
     promptVersion: Number(prompt.version), provider: 'TOKENPORTAL', model: model || settings.model,
     usage: usage, requestedBy: String(payload.currentUser && payload.currentUser.email || ''),
